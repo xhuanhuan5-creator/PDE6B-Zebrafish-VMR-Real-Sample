@@ -16,12 +16,14 @@ The example uses standard R packages only and was tested with R 4.5.0. It writes
 
 We selected two larvae from the first plate, two from the second and one from the third for each group in each series. Selection required valid tracking throughout the analysis windows. Each drug series has its own controls.
 
-| Series | Groups shown in the plot | Additional group used only for normalization | Larvae in the file |
-| --- | --- | --- | ---: |
-| 17-AAG | WT, Mut, Mut + 2 µM 17-AAG | Mut + 4 µM 17-AAG | 20 |
-| Dihydroartemisinin (DHA) | WT, Mut, Mut + 0.125 µM DHA | Mut + 0.06 µM DHA | 20 |
-| Artemisinin (ART) | WT, Mut, Mut + 50 µM ART | — | 15 |
-| Fish water | WT, 19ins, 20ins | — | 15 |
+| Series | Groups shown in the plot | Larvae in the file |
+| --- | --- | ---: |
+| 17-AAG | WT, Mut, Mut + 2 µM 17-AAG | 20 |
+| Dihydroartemisinin (DHA) | WT, Mut, Mut + 0.125 µM DHA | 20 |
+| Artemisinin (ART) | WT, Mut, Mut + 50 µM ART | 15 |
+| Fish water | WT, 19ins, 20ins | 15 |
+
+The 17-AAG and DHA series each include five additional larvae used only for normalization (4 µM 17-AAG and 0.06 µM DHA, respectively).
 
 [Figure7.csv](sample_data/Figure7.csv) contains 55 larvae from the three drug series. [VMR_S4.csv](sample_data/VMR_S4.csv) contains 15 larvae in fish water. Each plotted panel has three groups of five larvae.
 
