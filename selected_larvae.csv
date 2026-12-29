@@ -1,0 +1,71 @@
+analysis,series,plate,well,group,role,plotted_bins
+Figure7,17-AAG,1,B03,2 uM,Plotted,56
+Figure7,17-AAG,1,B04,4 uM,Normalization only,0
+Figure7,17-AAG,1,C06,Mut,Plotted,61
+Figure7,17-AAG,1,E09,WT,Plotted,61
+Figure7,17-AAG,1,F07,2 uM,Plotted,61
+Figure7,17-AAG,1,F08,4 uM,Normalization only,0
+Figure7,17-AAG,1,F10,Mut,Plotted,61
+Figure7,17-AAG,1,G05,WT,Plotted,61
+Figure7,17-AAG,2,A04,4 uM,Normalization only,0
+Figure7,17-AAG,2,A10,Mut,Plotted,61
+Figure7,17-AAG,2,B01,WT,Plotted,50
+Figure7,17-AAG,2,D02,Mut,Plotted,61
+Figure7,17-AAG,2,E09,WT,Plotted,61
+Figure7,17-AAG,2,F03,2 uM,Plotted,61
+Figure7,17-AAG,2,F07,2 uM,Plotted,60
+Figure7,17-AAG,2,G08,4 uM,Normalization only,0
+Figure7,17-AAG,3,E04,4 uM,Normalization only,0
+Figure7,17-AAG,3,F09,WT,Plotted,61
+Figure7,17-AAG,3,H07,2 uM,Plotted,61
+Figure7,17-AAG,3,H10,Mut,Plotted,61
+Figure7,ART,1,C06,Mut,Plotted,61
+Figure7,ART,1,D01,WT,Plotted,61
+Figure7,ART,1,F04,50 uM,Plotted,61
+Figure7,ART,1,F09,WT,Plotted,61
+Figure7,ART,1,H04,50 uM,Plotted,61
+Figure7,ART,1,H10,Mut,Plotted,61
+Figure7,ART,2,D02,Mut,Plotted,61
+Figure7,ART,2,G02,Mut,Plotted,61
+Figure7,ART,2,G05,WT,Plotted,61
+Figure7,ART,2,H08,50 uM,Plotted,61
+Figure7,ART,2,H09,WT,Plotted,61
+Figure7,ART,2,H12,50 uM,Plotted,61
+Figure7,ART,3,A04,WT,Plotted,61
+Figure7,ART,3,E03,Mut,Plotted,61
+Figure7,ART,3,H05,50 uM,Plotted,61
+Figure7,DHA,1,E01,WT,Plotted,61
+Figure7,DHA,1,E07,0.06 uM,Normalization only,0
+Figure7,DHA,1,E09,WT,Plotted,61
+Figure7,DHA,1,F10,Mut,Plotted,61
+Figure7,DHA,1,G11,0.06 uM,Normalization only,0
+Figure7,DHA,1,G12,0.125 uM,Plotted,61
+Figure7,DHA,1,H02,Mut,Plotted,61
+Figure7,DHA,1,H08,0.125 uM,Plotted,61
+Figure7,DHA,2,B12,0.125 uM,Plotted,61
+Figure7,DHA,2,D09,WT,Plotted,61
+Figure7,DHA,2,E11,0.06 uM,Normalization only,0
+Figure7,DHA,2,F01,WT,Plotted,61
+Figure7,DHA,2,F04,0.125 uM,Plotted,61
+Figure7,DHA,2,F06,Mut,Plotted,61
+Figure7,DHA,2,F11,0.06 uM,Normalization only,0
+Figure7,DHA,2,G02,Mut,Plotted,61
+Figure7,DHA,3,A06,Mut,Plotted,61
+Figure7,DHA,3,F08,0.125 uM,Plotted,61
+Figure7,DHA,3,G07,0.06 uM,Normalization only,0
+Figure7,DHA,3,H05,WT,Plotted,61
+VMR_S4,fish-water,1,B11,19ins,Plotted,121
+VMR_S4,fish-water,1,D04,WT,Plotted,121
+VMR_S4,fish-water,1,E01,WT,Plotted,121
+VMR_S4,fish-water,1,E06,20ins,Plotted,121
+VMR_S4,fish-water,1,F02,19ins,Plotted,121
+VMR_S4,fish-water,1,F03,20ins,Plotted,121
+VMR_S4,fish-water,2,C05,19ins,Plotted,121
+VMR_S4,fish-water,2,C09,19ins,Plotted,121
+VMR_S4,fish-water,2,E04,WT,Plotted,121
+VMR_S4,fish-water,2,E06,20ins,Plotted,121
+VMR_S4,fish-water,2,G03,20ins,Plotted,121
+VMR_S4,fish-water,2,G04,WT,Plotted,121
+VMR_S4,fish-water,3,G02,19ins,Plotted,121
+VMR_S4,fish-water,3,G03,20ins,Plotted,121
+VMR_S4,fish-water,3,G04,WT,Plotted,121
