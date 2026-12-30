@@ -1,44 +1,55 @@
-# Zebrafish VMR | Five real larvae per group
+# Zebrafish visual motor response (VMR) | Six real larvae per group
 
-**Real experimental data, five larvae per group.** This public subset covers Figure 7 and Supplementary Figure 4. The full dataset is not included.
-
-Use [run_example.R](run_example.R) to test the visual motor response (VMR) workflow on a small subset of tracking records. The example covers normalization, response curves, peak measurements and rank tests. Its results cannot reproduce the full study figures or establish treatment effects.
+Run the analyses for Figure 7 and Supplementary Figure 4 on a small subset of **real tracking data**. Each group includes two larvae from each of three plates. This example tests the code. The full dataset is private, and the subset cannot reproduce the study estimates or establish treatment effects.
 
 ## Quick start
 
 1. Choose **Code → Download ZIP** and extract the entire folder.
-2. Open `run_example.R` in RStudio and click **Source**. Alternatively, run `Rscript run_example.R` from the extracted folder.
-3. Look for **PASS - sample analysis completed** in the console. The script checks the sample sizes, normalized measurements, time windows and output files.
+2. If needed, install the packages once in the R console.
 
-The example uses standard R packages only and was tested with R 4.5.0. It writes a four-panel plot (`sample_curves.pdf`) and five CSV files to `example_output/`. Repeated runs create numbered folders.
+   ```r
+   install.packages(c("openxlsx", "Hotelling", "corpcor"))
+   ```
+
+3. Open [run_example.R](run_example.R) in RStudio and click **Source**, or run `Rscript run_example.R` from the extracted folder.
+4. Look for **PASS - sample analysis completed**. Open `example_output/` for the six files below. Each new run creates a numbered folder to preserve earlier results.
+
+Tested with R 4.5.0, openxlsx 4.2.8, Hotelling 1.0-8 and corpcor 1.6.10.
+
+| Output | Figure 7 | Supplementary Figure 4 |
+| --- | --- | --- |
+| Plots | `Figure7_R.pdf` (A–I) | `VMR_S4_BG_A4.pdf` (a–b) |
+| Statistics | `Figure7_results.xlsx` (6 sheets) | `VMR_S4_results.xlsx` (7 sheets) |
+| Normalized plotting data | `Figure7_data.csv` | `VMR_S4_data.csv` |
 
 ## Sample data
 
-We selected two larvae from the first plate, two from the second and one from the third for each group in each series. Selection required valid tracking throughout the analysis windows. Each drug series has its own controls.
+The [larva list](selected_larvae.csv) identifies 84 larvae, of which 72 appear in the plots. We selected larvae with complete tracking throughout the analysis windows. Each drug series has its own vehicle-treated wild-type (WT) and mutant (Mut) controls.
 
 | Series | Groups shown in the plot | Larvae in the file |
 | --- | --- | ---: |
-| 17-AAG | WT, Mut, Mut + 2 µM 17-AAG | 20 |
-| Dihydroartemisinin (DHA) | WT, Mut, Mut + 0.125 µM DHA | 20 |
-| Artemisinin (ART) | WT, Mut, Mut + 50 µM ART | 15 |
-| Fish water | WT, 19ins, 20ins | 15 |
+| 17-AAG | WT, Mut, Mut + 2 µM 17-AAG | 24 |
+| Dihydroartemisinin (DHA) | WT, Mut, Mut + 0.125 µM DHA | 24 |
+| Artemisinin (ART) | WT, Mut, Mut + 50 µM ART | 18 |
+| Fish water | WT, 19ins, 20ins | 18 |
 
-The 17-AAG and DHA series each include five additional larvae used only for normalization (4 µM 17-AAG and 0.06 µM DHA, respectively).
+The 17-AAG and DHA series each include six additional larvae used only for normalization (4 µM 17-AAG and 0.06 µM DHA, respectively).
 
-[Figure7.csv](sample_data/Figure7.csv) contains 55 larvae from the three drug series. [VMR_S4.csv](sample_data/VMR_S4.csv) contains 15 larvae in fish water. Each plotted panel has three groups of five larvae.
+- **Inputs.** [Figure7.csv](sample_data/Figure7.csv) contains 66 larvae and [VMR_S4.csv](sample_data/VMR_S4.csv) contains 18. Each row records one second before normalization. Together, `series`, `plate` and `well` identify a larva. `group` gives the genotype or treatment.
+- **Time and tracking.** `pn` is the one-second bin index. Bins 1740–1799 supply the dark reference. Bins 5340–5460 span −60 to +60 s relative to light-off at bin 5400. `distance_mm` is displacement in millimeters and `well_light` is the measured light intensity. The script excludes bins with less than 0.9 s of valid tracking (`lardur`). ART recordings lack this field and skip this filter.
+- **Reference data.** [plotting_subset/](plotting_subset/) contains the same 72 plotted larvae after normalization with the full cohort. The example does not read these files. It refits light, plate and baseline corrections on the sample alone, so the two sets of normalized values can differ.
 
-- `series`, `plate` and `well` identify a larva. In the drug series, WT and Mut received vehicle. A dose in `group` identifies a treated mutant.
-- `pn` is the one-second recording bin. Bins 1740–1799 supply the dark reference. Bins 5340–5460 span −60 to +60 s relative to light-off at bin 5400.
-- `distance_mm` records displacement in millimeters. `well_light` records the measured light intensity at that well. The script excludes bins with less than 0.9 s of valid tracking (`lardur`). ART recordings lack this field and skip this filter.
+## Analyses and sample-size limits
 
-## Two ways to use the data
+The runner uses the functions in the original study scripts [Figure7.R](full_analysis/Figure7.R) and [VMR_S4.R](full_analysis/VMR_S4.R). Keep these files in place and start with `run_example.R`. It adapts the input format, sample-size checks, plot scales and output labels in memory. Running either study script directly requires the full study files.
 
-- [selected_larvae.csv](selected_larvae.csv) lists the 60 larvae from plotted groups and the 10 used only during normalization. These fish were selected for complete tracking during the analysis windows.
-- The files in `sample_data/` contain the selected tracking records before normalization. Running the example refits the corrections on these larvae alone, so its output values can differ from the full-cohort analysis.
-- [Figure7_data.csv](plotting_subset/Figure7_data.csv) and [VMR_S4_data.csv](plotting_subset/VMR_S4_data.csv) contain the same plotted larvae with their original full-cohort normalized values. These rows were extracted directly from the final plotting tables without refitting. The example leaves them unchanged.
+Both PDFs show response curves and box plots. Figure 7 also shows peak displacement versus time to peak with 95% data ellipses. Both workbooks report group medians with nonparametric 95% confidence intervals, Kruskal–Wallis tests and two-sided Dunn tests with Holm correction for the three comparisons within each series and window.
 
-## What the test covers
+| Time after light-off | Figure 7 | Supplementary Figure 4 |
+| --- | --- | --- |
+| 1–3 s and 4–10 s | Window means and Hotelling’s T² | Window means and Hotelling’s T² |
+| Late window | 11–20 s, window means and Hotelling’s T² | 11–60 s, window means only |
 
-The script refits light, plate and baseline corrections separately for each series. It calculates response curves, per-larva window means and drug-series peaks. It runs Kruskal–Wallis tests and two-sided Dunn tests with Holm adjustment. The first two windows span 1–3 and 4–10 s. The last window spans 11–20 s for drugs and 11–60 s for fish water. The CSV outputs are `normalized.csv`, `curves.csv`, `window_means.csv`, `rank_tests.csv` and `peaks.csv`.
+**Why three profile comparisons are marked NA.** The study’s approximate F test requires fewer than `n1 + n2 − 1` time bins. With six larvae in each group, the limit is ten bins. The 50-bin window in Supplementary Figure 4 exceeds this limit. Its three Hotelling comparisons are unavailable, while all three Dunn comparisons remain in the workbook. NA does not indicate a nonsignificant result.
 
-The original study scripts [Figure7.R](full_analysis/Figure7.R) and [VMR_S4.R](full_analysis/VMR_S4.R) require the full tracking files, plate maps and light measurements. Figure 7 also requires the archived normalized CSV. The two study scripts are included for reference. Run the small-sample example with `run_example.R`. It omits Hotelling’s T² profile tests because the longer windows require more observations.
+Benjamini–Hochberg adjustment is applied separately for each group pair across nine drug–window combinations in Figure 7 and the two available windows in Supplementary Figure 4. The full study uses all three windows for Supplementary Figure 4. The example reports 33 Hotelling comparisons, 12 Kruskal–Wallis tests and 36 Dunn comparisons in total.

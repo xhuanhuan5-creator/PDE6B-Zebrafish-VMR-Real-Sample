@@ -1,4 +1,4 @@
-# Test the VMR workflow on five larvae per group across three plates.
+# Test the VMR workflow on six larvae per group across three plates.
 # Open this file in RStudio and click Source, or run Rscript run_example.R.
 # The example refits all corrections. Its results are illustrative only.
 
@@ -12,193 +12,221 @@ local({
   roots <- unique(c(dirname(as.character(paths)), getwd()))
   ok <- roots[file.exists(file.path(roots, "sample_data", "Figure7.csv")) &
               file.exists(file.path(roots, "sample_data", "VMR_S4.csv"))]
-  if (!length(ok)) stop("Keep run_example.R and the sample_data folder together.")
+  if (!length(ok)) stop("Extract the entire repository and run run_example.R from it.")
   root <- normalizePath(ok[1], winslash = "/")
-  read_sample <- function(file) {
-    d <- read.csv(file.path(root, "sample_data", file), stringsAsFactors = FALSE,
-                  na.strings = c("", "NA"))
-    bins <- c(1740:1799, 5340:5460)
-    d$id <- paste(d$series, d$plate, d$well, sep = "_")
-    stopifnot(!anyDuplicated(d[c("id", "pn")]), all(d$pn %in% bins),
-              all(table(d$id) == length(bins)), all(d$plate %in% 1:3),
-              all(is.finite(d$well_light)), all(d$well_light > 0),
-              all(is.na(d$lardur) == (d$series == "ART")))
-    d
+
+  scripts <- file.path(root, "full_analysis", c("Figure7.R", "VMR_S4.R"))
+  if (!all(file.exists(scripts))) stop("Keep the full_analysis folder beside run_example.R.")
+  required <- c("Hotelling", "corpcor", "openxlsx")
+  missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missing)) {
+    stop('First install packages in the R console with install.packages(c("',
+         paste(missing, collapse = '", "'), '"))', call. = FALSE)
   }
-  data <- rbind(read_sample("Figure7.csv"), read_sample("VMR_S4.csv"))
-  plot_groups <- list("17-AAG" = c("WT", "Mut", "2 uM"),
-                      "DHA" = c("WT", "Mut", "0.125 uM"),
-                      "ART" = c("WT", "Mut", "50 uM"),
-                      "fish-water" = c("WT", "19ins", "20ins"))
-  stopifnot(setequal(unique(data$series), names(plot_groups)))
-
-  # The sample includes five distinct fish per group across all three runs.
-  sample_fish <- unique(data[c("id", "series", "group", "plate")])
-  sample_counts <- with(sample_fish, table(interaction(series, group, drop = TRUE), plate))
-  if (anyDuplicated(sample_fish$id) || nrow(sample_counts) != 14L ||
-      !all(rowSums(sample_counts) == 5L) || any(sample_counts == 0L)) {
-    stop("Expected five larvae per group across three plates. Check both sample CSV files.")
-  }
-
-  # Normalize each series separately. Include the additional dose groups
-  # during fitting, then retain only the three groups plotted for each series.
-  normalize <- function(x) {
-    valid <- is.finite(x$distance_mm) & x$distance_mm >= 0 &
-             (x$series == "ART" | x$lardur >= 0.9)
-    dark <- x[valid & x$pn < 1800, ]
-    d <- x[valid & x$pn >= 5340, ]
-    d$second <- d$pn - 5400L
-    pre <- d$second < 0
-    ref <- tapply(dark$distance_mm, dark$group, mean)
-    residual <- d$distance_mm - as.numeric(ref[d$group])
-    for (g in unique(d$group)) {
-      i <- pre & d$group == g
-      fit <- lm(distance_mm ~ well_light, data = d[i, ])
-      residual[i] <- residuals(fit)
-    }
-    light <- residual + abs(min(residual[pre]))
-    centered <- light - ave(light, d$group, d$plate, FUN = mean)
-    batch <- centered + abs(min(centered))
-    baseline <- tapply(batch[pre], d$group[pre], mean)
-    d$normalized_mm <- batch - as.numeric(baseline[d$group]) + mean(baseline)
-    aligned <- tapply(d$normalized_mm[pre], d$group[pre], mean)
-    stopifnot(all(is.finite(d$normalized_mm)), diff(range(aligned)) < 1e-10)
-    d
-  }
-
-  # Pooled ranks account for ties. Adjust the three two-sided Dunn tests
-  # within each window of each series, as in the original analyses.
-  compare_groups <- function(y, group, groups) {
-    g <- factor(group, levels = groups)
-    n <- as.numeric(table(g))
-    stopifnot(all(n > 1))
-    ranks <- rank(y, ties.method = "average")
-    means <- as.numeric(tapply(ranks, g, mean))
-    i <- c(1L, 2L, 1L)
-    j <- c(2L, 3L, 3L)
-    z <- (means[i] - means[j]) / sqrt(var(ranks) * (1/n[i] + 1/n[j]))
-    p <- 2 * pnorm(-abs(z))
-    data.frame(kw_p = kruskal.test(y, g)$p.value,
-               group1 = groups[i], group2 = groups[j], n1 = n[i], n2 = n[j],
-               dunn_p = p, dunn_holm_p = p.adjust(p, method = "holm"))
-  }
-
-  analyse <- function(series) {
-    groups <- plot_groups[[series]]
-    water <- series == "fish-water"
-    span <- if (water) -60:60 else -30:30
-    late_end <- if (water) 60L else 20L
-    windows <- list(1:3, 4:10, 11:late_end)
-    d <- normalize(data[data$series == series, ])
-    d <- d[d$group %in% groups & d$second %in% span, ]
-    fish <- unique(d[c("id", "series", "plate", "well", "group")])
-    mat <- matrix(NA_real_, nrow(fish), length(span),
-                  dimnames = list(fish$id, as.character(span)))
-    mat[cbind(match(d$id, fish$id), match(d$second, span))] <- d$normalized_mm
-    # Require all seconds from 1 to 10. Later missing bins affect only the late window.
-    keep <- complete.cases(mat[, as.character(1:10), drop = FALSE])
-    mat <- mat[keep, , drop = FALSE]
-    fish <- fish[keep, , drop = FALSE]
-    points <- d[d$id %in% fish$id,
-                c("series", "plate", "well", "group", "second", "normalized_mm")]
-    message(series, ": ", nrow(fish), " larvae eligible for the response curves.")
-
-    curves <- do.call(rbind, lapply(groups, function(g) {
-      m <- mat[fish$group == g, , drop = FALSE]
-      n <- colSums(!is.na(m))
-      stopifnot(all(n >= 2))
-      data.frame(series = series, group = g, second = span, n = n,
-                 mean_mm = colMeans(m, na.rm = TRUE),
-                 sem_mm = apply(m, 2, sd, na.rm = TRUE) / sqrt(n))
-    }))
-    means <- tests <- list()
-    for (i in seq_along(windows)) {
-      s <- windows[[i]]
-      label <- sprintf("%d-%d s", min(s), max(s))
-      y <- rowMeans(mat[, as.character(s), drop = FALSE])
-      good <- is.finite(y)
-      means[[i]] <- data.frame(fish[, -1], window = label, mean_mm = y)
-      tests[[i]] <- data.frame(series = series, window = label,
-                               compare_groups(y[good], fish$group[good], groups))
-    }
-    peaks <- NULL
-    if (!water) {
-      peak_block <- mat[, as.character(0:12), drop = FALSE]
-      first <- apply(peak_block, 1L, which.max)
-      peaks <- data.frame(fish[, -1], peak_s = first - 1L,
-                          peak_mm = peak_block[cbind(seq_len(nrow(fish)), first)])
-    }
-    list(normalized = points, curves = curves, window_means = do.call(rbind, means),
-         rank_tests = do.call(rbind, tests), peaks = peaks)
-  }
-  results <- lapply(names(plot_groups), analyse)
-
-  # Check the supplied test case before creating any files.
-  for (i in seq_along(results)) {
-    r <- results[[i]]
-    window_n <- with(r$window_means, table(group, window))
-    stopifnot(identical(dim(window_n), c(3L, 3L)), all(window_n == 5L),
-              all(is.finite(r$window_means$mean_mm)),
-              all(is.finite(r$normalized$normalized_mm)),
-              all(is.finite(r$curves$mean_mm)), all(is.finite(r$curves$sem_mm)),
-              nrow(r$rank_tests) == 9L,
-              all(r$rank_tests$dunn_holm_p >= 0 & r$rank_tests$dunn_holm_p <= 1))
-    if (names(plot_groups)[i] != "fish-water") {
-      stopifnot(nrow(r$peaks) == 15L, all(r$peaks$peak_s %in% 0:12),
-                all(is.finite(r$peaks$peak_mm)))
-    }
-  }
-
-  # Show mean displacement with a shaded band of one SEM on either side.
-  draw_curves <- function(path) {
-    pdf(path, width = 11, height = 7.5, useDingbats = FALSE)
-    on.exit(dev.off(), add = TRUE)
-    par(mfrow = c(2, 2), mar = c(4.1, 4.5, 2.3, 1.2), oma = c(0.2, 0.1, 2.8, 0.1),
-        las = 1, bty = "l", mgp = c(2.6, 0.8, 0), family = "sans")
-    colors <- c("#242424", "#BF3C37", "#007F95")
-    for (i in seq_along(results)) {
-      d <- results[[i]]$curves
-      series <- names(plot_groups)[i]
-      groups <- plot_groups[[i]]
-      title <- if (series == "fish-water") "Supplementary Figure 4   |   Fish water" else
-        paste("Figure 7   |  ", series)
-      top <- max(d$mean_mm + d$sem_mm)
-      bottom <- min(0, d$mean_mm - d$sem_mm)
-      plot(range(d$second), c(bottom, top + 0.24 * (top - bottom)), type = "n",
-           main = title, xlab = "Time from light-off (s)", ylab = "Displacement (mm)")
-      abline(v = 0, col = "gray55", lty = 2)
-      for (j in seq_along(groups)) {
-        z <- d[d$group == groups[j], ]
-        polygon(c(z$second, rev(z$second)),
-                c(z$mean_mm - z$sem_mm, rev(z$mean_mm + z$sem_mm)),
-                border = NA, col = adjustcolor(colors[j], alpha.f = 0.14))
-        lines(z$second, z$mean_mm, col = colors[j], lwd = 1.35)
-      }
-      labels <- groups
-      if (series != "fish-water") labels[3] <- paste("Mut +", series, groups[3])
-      legend("topleft", legend = labels, col = colors, lwd = 2, horiz = TRUE,
-             bty = "n", cex = 0.78)
-    }
-    mtext("Sample wells only   |   Mean +/- SEM   |   Light-off at 0 s",
-          side = 3, outer = TRUE, line = 0.7, font = 2, cex = 1.03)
-  }
-
+  # Never overwrite an earlier run.
   out <- file.path(root, "example_output")
-  run <- 1L
+  i <- 1L
   while (file.exists(out)) {
-    run <- run + 1L
-    out <- file.path(root, paste0("example_output_", run))
+    i <- i + 1L
+    out <- file.path(root, paste0("example_output_", i))
   }
-  if (!dir.create(out)) stop("Cannot create ", out)
-  for (item in names(results[[1]])) {
-    rows <- do.call(rbind, lapply(results, function(x) x[[item]]))
-    write.csv(rows, file.path(out, paste0(item, ".csv")), row.names = FALSE, na = "")
+  if (!dir.create(out)) stop("Choose a writable location for the extracted repository.")
+
+  # Figure 7
+  run_fig7_sample <- function(root, out) {
+    # Load definitions from the archived script without running its private-file I/O.
+    src <- parse(file = file.path(root, "full_analysis", "Figure7.R"), keep.source = FALSE)
+    stopifnot(length(src) == 1L, identical(src[[1]][[1]], quote(local)))
+    study <- new.env(parent = globalenv())
+    design <- c("drugs", "doses", "groups", "windows", "window_names", "value_cols",
+                "pairs_ij", "times", "plate_codes", "bins", "cols")
+    for (e in as.list(src[[1]][[2]])[-1]) {
+      if (is.call(e) && identical(e[[1]], quote(`<-`)) && is.symbol(e[[2]]) &&
+          (as.character(e[[2]]) %in% design || is.call(e[[3]]) &&
+           identical(e[[3]][[1]], quote(`function`)))) eval(e, study)
+    }
+    stopifnot(all(design %in% ls(study)))
+
+    # The sample CSV combines tracking records, plate assignments and light levels.
+    d <- read.csv(file.path(root, "sample_data", "Figure7.csv"),
+                  stringsAsFactors = FALSE, na.strings = c("", "NA"))
+    d$id <- paste(d$series, d$plate, d$well, sep = "_")
+    light <- unique(d[c("well", "well_light")])
+    fish <- unique(d[c("id", "series", "plate", "group")])
+    stopifnot(nrow(fish) == 66L, !anyDuplicated(fish$id), !anyDuplicated(light$well),
+              all(is.finite(light$well_light)), all(light$well_light > 0),
+              all(d$series %in% study$drugs), all(d$plate %in% 1:3),
+              all(grepl("^[A-H](0[1-9]|1[012])$", d$well)), !"ART_1_D02" %in% fish$id,
+              all(d$pn %in% study$bins), !anyDuplicated(d[c("id","pn")]),
+              all(table(d$id) == length(study$bins)), all(is.finite(d$distance_mm)),
+              all(d$distance_mm >= 0), all(is.na(d$lardur) == (d$series == "ART")))
+    study$intensity <- setNames(light$well_light, light$well)
+    study$read_run <- function(k, b) {
+      x <- d[d$series == study$drugs[k] & d$plate == b, ]
+      codes <- sub("\u00b5", "u", study$plate_codes[[k]], fixed = TRUE)
+      g <- match(x$group, codes)
+      wells <- !duplicated(x$well)
+      stopifnot(!anyNA(g), all(tabulate(g[wells], length(codes)) == 2L))
+      data.frame(batch = b, well = x$well, g = g, pn = x$pn,
+                 mm = x$distance_mm, duration = x$lardur)
+    }
+    obs <- do.call(rbind, lapply(1:3, study$rebuild))
+    study$sample_keys <- fish$id[!fish$group %in% c("4 uM", "0.06 uM")]
+    study$sample_bins <- nrow(obs)
+    stopifnot(length(study$sample_keys) == 54L)
+    csv <- file.path(out, "Figure7_data.csv")
+    write.csv(obs, csv, row.names = FALSE)
+
+    # Exact in-memory substitutions for cohort checks and presentation only.
+    # Fail if an expected expression changes in the archived study script.
+    adapt <- function(name, before, after, expected = 1L) {
+      hits <- 0L
+      walk <- function(x) {
+        if (identical(x, before)) {
+          hits <<- hits + 1L
+          return(after)
+        }
+        if (is.call(x)) as.call(lapply(x, walk)) else x
+      }
+      f <- study[[name]]
+      body(f) <- walk(body(f))
+      if (hits != expected) stop("Unexpected expression in Figure7.R: ", name)
+      study[[name]] <- f
+    }
+    adapt("load_data", 34902L, quote(sample_bins))
+    adapt("load_data", 575L, 54L)
+    adapt("load_data", 562L, 54L)
+    adapt("load_data", quote(all(c("ART_2_D02", "ART_3_A03", "DHA_3_H05") %in% key)),
+          quote(setequal(key, sample_keys)))
+    adapt("validate_vmrs", quote(rbind(c(60,68,64), c(61,62,60), c(66,67,67))), matrix(6L,3,3))
+    adapt("validate_vmrs", quote(rbind(c(55,66,61), c(58,62,60), c(66,67,67))), matrix(6L,3,3))
+    adapt("validate_vmrs", 34902, quote(sample_bins))
+    adapt("save_tables", 575L, 54L, 3L)
+    adapt("save_tables", 562L, 54L)
+    adapt("save_tables", quote(span(sh, 3, 2:n, sh, note)),
+          quote(span(sh, 3, 2:n, "Example only | Six larvae per group", note)))
+    adapt("save_tables", paste0("Each drug included three batches. DHA used batches 1\u20133. ",
+          "ART excluded one vehicle-treated mutant (batch 1, D02)."),
+          "Two larvae per group were selected from each of three plates. These tests illustrate the workflow.")
+
+    # Analyze the refitted subset. Preserve all study windows
+    # and tests, including all 27 profile tests and all three BH families.
+    res <- study$analyze_vmrs(study$load_data(csv), do_profiles = TRUE)
+    study$validate_vmrs(res)
+    stopifnot(all(is.finite(res$hotelling$T2)), all(is.finite(res$curves$sem_mm)),
+              all(is.finite(res$summary$kw_p)), all(res$hotelling$p_raw >= 0),
+              all(res$dunn$p_raw >= 0), all(res$box_statistics$n == 6L))
+
+    # The full-cohort panel E axis break is specific to the full data.
+    adapt("draw_boxes", quote(split <- (k == 2)), quote(split <- FALSE))
+    adapt("draw_boxes", quote(yt <- c(0,2,4,6)),
+          quote(yt <- pretty(range(0, data$box_statistics[data$box_statistics$drug == drugs[k],
+                                                          c("min","max")]), n = 5)))
+    adapt("draw_boxes", quote(if (k == 1) c(0,6.22) else c(-.10,6.55)),
+          quote(extendrange(yt, f = .03)))
+    adapt("draw_curve", quote(list(seq(1.5, 3, .5), 2:4, seq(.5, 2.5, .5))[[k]]),
+          quote(pretty(extent, n = 5)))
+    adapt("draw_figure", "Panel E uses a split y-axis. The 11\u201320 s window was exploratory.",
+          "Example only: six real larvae per group.")
+    study$draw_figure(res, file.path(out, "Figure7_R.pdf"))
+    study$save_tables(res, out)
+    invisible(res)
   }
-  draw_curves(file.path(out, "sample_curves.pdf"))
-  expected <- c("sample_curves.pdf", "normalized.csv", "curves.csv",
-                "window_means.csv", "rank_tests.csv", "peaks.csv")
-  sizes <- file.size(file.path(out, expected))
-  stopifnot(all(is.finite(sizes)), all(sizes > 0))
-  message("PASS - sample analysis completed")
-  message("Five larvae per group. Test outputs saved in ", out)
+
+  # Supplementary Figure 4. Adapt the input and output of the archived script in
+  # memory. The study file is unchanged and its full-cohort runner is never called.
+  run_s4_sample <- function(root, out) {
+    old <- options(OutDec = ".", digits = 15)
+    on.exit(options(old), add = TRUE)
+    src <- readLines(file.path(root, "full_analysis", "VMR_S4.R"), encoding = "UTF-8")
+    edit <- function(from, to) {
+      pos <- grep(from, src, fixed = TRUE)
+      if (length(pos) != 1L) stop("Unexpected VMR_S4.R source near ", from)
+      src[pos] <<- sub(from, to, src[pos], fixed = TRUE)
+    }
+
+    # The original approximate F test requires p < nx + ny - 1. Only the
+    # 50-bin comparison fails this condition. Retain its rows for the workbook.
+    guard <- "stopifnot(p == ncol(y), nx + ny - 1 > p, nx > 1, ny > 1)"
+    edit(guard, paste(
+      "if (p == 50L && ncol(y) == 50L && nx == 6L && ny == 6L)",
+      "  return(data.frame(T2=NA_real_, F=NA_real_, df1=p, df2=NA_real_, raw_p=NA_real_))",
+      guard, sep = "\n"))
+    edit('p.adjust(p, method = "BH")', 'p.adjust(p, method = "BH", n = sum(!is.na(p)))')
+
+    # Adapt the fixed study layout to the sample. Keep all axis checks.
+    edit("a$sem_mm > 0.6", "a$sem_mm > lo_a")
+    edit("a$sem_mm < 3.65", "a$sem_mm < hi_a")
+    edit("(mm - 0.6) * (bottom - 347) / (3.65 - 0.6)",
+         "(mm - lo_a) * (bottom - 347) / (hi_a - lo_a)")
+    edit("seq(1, 3.5, by = 0.5)", "ticks_a")
+    edit("  panel_a()", '  lab("Supplementary Fig. 4  |  Test subset, six larvae per group", 298, 292, 11, TRUE)\n  panel_a()')
+    edit("Supplementary Fig. 4\" else", "Fig. S4 subset (n = 6/group)\" else")
+    edit("keepNA = FALSE", 'keepNA = TRUE, na.string = "NA"')
+    edit("covers three windows", "covers only 1-3 s and 4-10 s")
+    reason <- "NA = no Hotelling test for 11-60 s. This window has 50 bins. With six larvae per group, the F approximation allows at most ten."
+    edit('The 11\\u201360 s profile comparison is exploratory. It uses 50 time points and a shrinkage estimate of covariance.', reason)
+    edit('Only Dunn labels appear on the box plots.', 'NA = 50 bins exceed the sample limit for Hotelling. BH covers the two early windows per pair.')
+    edit("e, c(72,144)", "e, which(diff(e$run) != 0)")
+
+    code <- parse(text = src)
+    stopifnot(identical(code[[length(code)]], quote(VMR_S4_results <- run_s4())))
+    api <- new.env(parent = globalenv())
+    eval(code[-length(code)], envir = api)
+    api$dot_layout <- lapply(api$dot_layout, function(win) lapply(win, head, 6L))
+
+    # Adapt the combined CSV to the original reader's output. Retain lardur
+    # for the original 0.9-s tracking filter and all measurement bins for fitting.
+    api$s4_read <- function(root) {
+      u <- read.csv(file.path(root, "sample_data", "VMR_S4.csv"), stringsAsFactors = FALSE)
+      groups <- c(WT = "Gmc500", "19ins" = "Pde6b19ins", "20ins" = "Pde6b20ins")
+      ids <- unique(u[c("plate", "well", "group", "well_light")])
+      bins <- c(1740:1799, 5340:5460)
+      stopifnot(!anyNA(u), all(u$series == "fish-water"), setequal(ids$plate, 1:3),
+                setequal(ids$group, names(groups)), all(table(ids$plate, ids$group) == 2L),
+                !anyDuplicated(ids[c("plate","well")]), !anyDuplicated(u[c("plate","well","pn")]),
+                nrow(u) == 18L * length(bins), setequal(u$pn, bins),
+                all(is.finite(u$distance_mm)), all(u$distance_mm >= 0), all(is.finite(u$lardur)),
+                all(is.finite(u$well_light)), all(u$well_light > 0))
+      d <- data.frame(run = u$plate, well = u$well, group = unname(groups[u$group]),
+                      pn = u$pn, lardur = u$lardur, lardist = u$distance_mm, well_light = u$well_light)
+      d[order(d$run, d$pn, d$well), ]
+    }
+    x <- api$s4_analyse(root)
+    tables <- api$s4_tables(x)
+    late <- x$hotelling$window == "11-60 s"
+    stopifnot(nrow(x$per_fish) == 18L, all(x$eligibility$late_box), all(x$median_ci$n == 6L),
+              !anyNA(x$plot_data), sum(x$curves$n) == nrow(x$plot_data),
+              nrow(x$dunn) == 9L, all(is.finite(x$dunn$holm_p)), sum(late) == 3L,
+              sum(!late) == 6L, all(is.na(x$hotelling$raw_p) == late),
+              all(is.na(x$hotelling$bh_p) == late), all(is.finite(x$hotelling$bh_p[!late])))
+    bounds <- with(x$curves, range(mean_mm - sem_mm, mean_mm + sem_mm))
+    api$lo_a <- floor(2 * bounds[1]) / 2 - 0.05
+    api$hi_a <- ceiling(2 * bounds[2]) / 2 + 0.05
+    api$ticks_a <- seq(api$lo_a + 0.05, api$hi_a - 0.05, by = if (diff(bounds) > 5) 1 else 0.5)
+    write.csv(x$plot_data, file.path(out, "VMR_S4_data.csv"), row.names = FALSE, na = "")
+    api$draw_s4(out, x$curves, x$per_fish, x$box_summary, x$dunn)
+    api$s4_excel(x, tables, file.path(out, "VMR_S4_results.xlsx"))
+    invisible(c(x, tables))
+  }
+
+  message("Analyzing Figure 7 ...")
+  fig <- run_fig7_sample(root, out)
+  message("Analyzing Supplementary Figure 4 ...")
+  sup <- run_s4_sample(root, out)
+  expected <- c("Figure7_R.pdf", "VMR_S4_BG_A4.pdf", "Figure7_data.csv",
+                "VMR_S4_data.csv", "Figure7_results.xlsx", "VMR_S4_results.xlsx")
+  stopifnot(all(file.size(file.path(out, expected)) > 0),
+            nrow(fig$hotelling) == 27L, nrow(fig$dunn) == 27L,
+            all(is.finite(fig$hotelling$p_raw)), all(is.finite(fig$dunn$p_raw)),
+            all(is.finite(sup$dunn$holm_p)))
+  common <- c("Box plots", "Pairwise", "Larvae", "Curves")
+  stopifnot(setequal(openxlsx::getSheetNames(file.path(out, expected[5])),
+                    c(common, "Figure 7", "Peaks")),
+            setequal(openxlsx::getSheetNames(file.path(out, expected[6])),
+                    c(common, "Comparison", "Description", "Tracking QC")))
+  message("PASS - sample analysis completed. Two PDFs, two workbooks and two CSV files in ", out)
+  message("Example only. Supplementary Figure 4: 11-60 s Hotelling tests are NA ",
+          "(50 bins, six larvae per group). All window-mean tests are included.")
+  invisible(NULL)
 })
