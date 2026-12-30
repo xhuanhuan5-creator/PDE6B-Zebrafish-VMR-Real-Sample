@@ -35,13 +35,17 @@ The [larva list](selected_larvae.csv) identifies 84 larvae, of which 72 appear i
 
 The 17-AAG and DHA series each include six additional larvae used only for normalization (4 µM 17-AAG and 0.06 µM DHA, respectively).
 
-- **Inputs.** [Figure7.csv](sample_data/Figure7.csv) contains 66 larvae and [VMR_S4.csv](sample_data/VMR_S4.csv) contains 18. Each row records one second before normalization. Together, `series`, `plate` and `well` identify a larva. `group` gives the genotype or treatment.
+- **Inputs.** [Figure7.csv](sample_data/Figure7.csv) contains 66 larvae and [VMR_S4.csv](sample_data/VMR_S4.csv) contains 18. Each row contains the unnormalized tracking data for one second. Together, `series`, `plate` and `well` identify a larva. `group` gives the genotype or treatment.
 - **Time and tracking.** `pn` is the one-second bin index. Bins 1740–1799 supply the dark reference. Bins 5340–5460 span −60 to +60 s relative to light-off at bin 5400. `distance_mm` is displacement in millimeters and `well_light` is the measured light intensity. The script excludes bins with less than 0.9 s of valid tracking (`lardur`). ART recordings lack this field and skip this filter.
-- **Reference data.** [plotting_subset/](plotting_subset/) contains the same 72 plotted larvae after normalization with the full cohort. The example does not read these files. It refits light, plate and baseline corrections on the sample alone, so the two sets of normalized values can differ.
+- **Normalization.** The example calculates light, plate and baseline corrections from the sample tracking records in each series. It writes the normalized plotting data to the output folder. No precomputed plotting files are needed.
+
+## Why start with `run_example.R`?
+
+[run_example.R](run_example.R) reads the two CSV files in `sample_data/` and uses the normalization, analysis and plotting functions in [Figure7.R](full_analysis/Figure7.R) and [VMR_S4.R](full_analysis/VMR_S4.R). It adapts the input format, sample-size checks, plot scales and labels in memory. Keep both study scripts in `full_analysis/`.
+
+Running the study scripts directly requires the original per-plate tracking files, plate maps and light measurements. They check the full sample sizes, and Figure 7 also compares the reconstructed values with the full study’s archived plotting data.
 
 ## Analyses and sample-size limits
-
-The runner uses the functions in the original study scripts [Figure7.R](full_analysis/Figure7.R) and [VMR_S4.R](full_analysis/VMR_S4.R). Keep these files in place and start with `run_example.R`. It adapts the input format, sample-size checks, plot scales and output labels in memory. Running either study script directly requires the full study files.
 
 Both PDFs show response curves and box plots. Figure 7 also shows peak displacement versus time to peak with 95% data ellipses. Both workbooks report group medians with nonparametric 95% confidence intervals, Kruskal–Wallis tests and two-sided Dunn tests with Holm correction for the three comparisons within each series and window.
 
